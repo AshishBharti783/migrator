@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Drive Migrator</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --border: #2a2e38; --text: #e6e8eb;
+    --muted: #8b92a3; --accent: #5b8def; --good: #3fb950; --bad: #f85149; --warn: #d29922;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: -apple-system, Segoe UI, Roboto, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 18px; }
+  .panel h2 { font-size: 15px; margin: 0 0 14px; color: var(--text); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  label { font-size: 13px; color: var(--muted); display:block; margin-bottom: 4px; }
+  input[type=text], input[type=number] {
+    background:#0f1115; border:1px solid var(--border); color:var(--text);
+    padding:8px 10px; border-radius:6px; font-size:13px; width:100%;
+  }
+  input[type=file] { font-size: 13px; color: var(--muted); }
+  .field { flex:1; min-width: 180px; }
+  .check { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--text); }
+  button {
+    background: var(--accent); color: white; border:none; padding:10px 18px;
+    border-radius:6px; font-size:14px; cursor:pointer; font-weight:500;
+  }
+  button:disabled { background:#3a3f4b; cursor:not-allowed; color:var(--muted); }
+  button.secondary { background: transparent; border:1px solid var(--border); color: var(--text); }
+  .status-pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; }
+  .pill-idle { background:#2a2e38; color:var(--muted); }
+  .pill-running { background:rgba(91,141,239,0.15); color:var(--accent); }
+  .pill-done { background:rgba(63,185,80,0.15); color:var(--good); }
+  .pill-error { background:rgba(248,81,73,0.15); color:var(--bad); }
+  .upload-status { font-size:12px; margin-top:4px; }
+  .ok { color: var(--good); } .pending { color: var(--muted); }
+  .stat-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(120px,1fr)); gap:10px; margin-top:10px; }
+  .stat { background:#0f1115; border:1px solid var(--border); border-radius:8px; padding:12px; text-align:center; }
+  .stat .num { font-size:22px; font-weight:700; }
+  .stat .lbl { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-top:2px;}
+  .progress-bar { height:8px; background:#0f1115; border-radius:99px; overflow:hidden; margin-top:14px; border:1px solid var(--border); }
+  .progress-fill { height:100%; background:var(--accent); width:0%; transition: width .4s ease; }
+  #log { background:#0a0c10; border:1px solid var(--border); border-radius:8px; padding:12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; height:340px;
+    overflow-y:auto; white-space:pre-wrap; line-height:1.5; }
+  .log-line { color: #c9d1d9; }
+  .log-error { color: var(--bad); }
+  .log-warn { color: var(--warn); }
+  .footer-note { color: var(--muted); font-size:12px; margin-top: 6px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Google Workspace Drive Migrator</h1>
+  <div class="sub">Single-admin dashboard — upload setup once, then monitor the migration run.</div>
+
+  <div class="panel" id="setup-panel">
+    <h2>1. Setup</h2>
+    <div class="row">
+      <div class="field">
+        <label>Source service account JSON</label>
+        <input type="file" id="source-sa-file" accept=".json">
+        <div class="upload-status pending" id="source-sa-status">Not uploaded</div>
+      </div>
+      <div class="field">
+        <label>Target service account JSON</label>
+        <input type="file" id="target-sa-file" accept=".json">
+        <div class="upload-status pending" id="target-sa-status">Not uploaded</div>
+      </div>
+      <div class="field">
+        <label>User mapping CSV (source_email,target_email)</label>
+        <input type="file" id="mapping-file" accept=".csv">
+        <div class="upload-status pending" id="mapping-status">Not uploaded</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>Source domain</label>
+        <input type="text" id="source-domain" placeholder="oldcompany.com">
+      </div>
+      <div class="field">
+        <label>Target domain</label>
+        <input type="text" id="target-domain" placeholder="newcompany.com">
+      </div>
+      <div class="field">
+        <label>Concurrency</label>
+        <input type="number" id="concurrency" value="4" min="1" max="20">
+      </div>
+      <div class="field">
+        <label>Limit (0 = unlimited, for test runs)</label>
+        <input type="number" id="limit" value="0" min="0">
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="check"><input type="checkbox" id="opt-perms" checked> Migrate sharing permissions</div>
+      <div class="check"><input type="checkbox" id="opt-comments" checked> Migrate comments</div>
+      <div class="check"><input type="checkbox" id="opt-external"> Include external/anyone-link shares</div>
+    </div>
+
+    <div class="row">
+      <button id="save-config-btn" class="secondary">Save configuration</button>
+      <span id="save-config-msg" class="footer-note"></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>2. Run <span id="status-pill" class="status-pill pill-idle">idle</span></h2>
+    <div class="row">
+      <button id="start-btn">Start migration</button>
+      <span id="start-msg" class="footer-note"></span>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat"><div class="num" id="stat-users">0 / 0</div><div class="lbl">Users</div></div>
+      <div class="stat"><div class="num" id="stat-done">0</div><div class="lbl">Files done</div></div>
+      <div class="stat"><div class="num" id="stat-copied">0</div><div class="lbl">Copied (pending perms/comments)</div></div>
+      <div class="stat"><div class="num" id="stat-error">0</div><div class="lbl">Errors</div></div>
+      <div class="stat"><div class="num" id="stat-skipped">0</div><div class="lbl">Skipped</div></div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="footer-note" id="current-user-note"></div>
+  </div>
+
+  <div class="panel">
+    <h2>3. Live log</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function refreshSetupStatus() {
+  const r = await fetch('/api/setup-status');
+  const s = await r.json();
+  $('source-sa-status').textContent = s.source_sa_uploaded ? 'Uploaded ✓' : 'Not uploaded';
+  $('source-sa-status').className = 'upload-status ' + (s.source_sa_uploaded ? 'ok' : 'pending');
+  $('target-sa-status').textContent = s.target_sa_uploaded ? 'Uploaded ✓' : 'Not uploaded';
+  $('target-sa-status').className = 'upload-status ' + (s.target_sa_uploaded ? 'ok' : 'pending');
+  $('mapping-status').textContent = s.user_mapping_uploaded ? 'Uploaded ✓' : 'Not uploaded';
+  $('mapping-status').className = 'upload-status ' + (s.user_mapping_uploaded ? 'ok' : 'pending');
+  if (s.source_domain) $('source-domain').value = s.source_domain;
+  if (s.target_domain) $('target-domain').value = s.target_domain;
+  if (s.options) {
+    $('opt-perms').checked = s.options.migrate_permissions;
+    $('opt-comments').checked = s.options.migrate_comments;
+    $('opt-external').checked = s.options.include_external_shares;
+    $('concurrency').value = s.options.concurrency;
+    $('limit').value = s.options.limit;
+  }
+}
+
+async function uploadFile(inputId, endpoint, statusId, label) {
+  const input = $(inputId);
+  input.addEventListener('change', async () => {
+    if (!input.files.length) return;
+    const fd = new FormData();
+    fd.append('file', input.files[0]);
+    $(statusId).textContent = 'Uploading...';
+    const r = await fetch(endpoint, { method: 'POST', body: fd });
+    const data = await r.json();
+    if (data.ok) {
+      $(statusId).textContent = label ? `${label(data)} ✓` : 'Uploaded ✓';
+      $(statusId).className = 'upload-status ok';
+    } else {
+      $(statusId).textContent = 'Upload failed';
+      $(statusId).className = 'upload-status pending';
+    }
+  });
+}
+uploadFile('source-sa-file', '/api/upload/source-sa', 'source-sa-status');
+uploadFile('target-sa-file', '/api/upload/target-sa', 'target-sa-status');
+uploadFile('mapping-file', '/api/upload/user-mapping', 'mapping-status', (d) => `Uploaded (${d.user_count} users) ✓`);
+
+$('save-config-btn').addEventListener('click', async () => {
+  const fd = new FormData();
+  fd.append('source_domain', $('source-domain').value);
+  fd.append('target_domain', $('target-domain').value);
+  fd.append('migrate_permissions', $('opt-perms').checked);
+  fd.append('migrate_comments', $('opt-comments').checked);
+  fd.append('include_external_shares', $('opt-external').checked);
+  fd.append('concurrency', $('concurrency').value);
+  fd.append('limit', $('limit').value);
+  const r = await fetch('/api/config', { method: 'POST', body: fd });
+  $('save-config-msg').textContent = r.ok ? 'Saved ✓' : 'Failed to save';
+  setTimeout(() => $('save-config-msg').textContent = '', 2000);
+});
+
+$('start-btn').addEventListener('click', async () => {
+  $('start-btn').disabled = true;
+  $('start-msg').textContent = 'Starting...';
+  const r = await fetch('/api/start', { method: 'POST' });
+  const data = await r.json();
+  if (!data.ok) {
+    $('start-msg').textContent = data.error || 'Failed to start';
+    $('start-btn').disabled = false;
+  } else {
+    $('start-msg').textContent = 'Running...';
+  }
+});
+
+function pillFor(state) {
+  if (state.fatal_error) return ['error', 'error'];
+  if (state.running) return ['running', 'running'];
+  if (state.finished_at) return ['done', 'done'];
+  return ['idle', 'idle'];
+}
+
+async function pollStatus() {
+  try {
+    const r = await fetch('/api/status');
+    const s = await r.json();
+    const [cls, txt] = pillFor(s);
+    const pill = $('status-pill');
+    pill.className = 'status-pill pill-' + cls;
+    pill.textContent = txt;
+
+    $('stat-users').textContent = `${s.users_done} / ${s.users_total}`;
+    const fs = s.file_summary || {};
+    $('stat-done').textContent = fs.done || 0;
+    $('stat-copied').textContent = (fs.copied || 0) + (fs.perms_done || 0) + (fs.comments_done || 0);
+    $('stat-error').textContent = fs.error || 0;
+    $('stat-skipped').textContent = fs.skipped || 0;
+
+    const totalFiles = Object.values(fs).reduce((a,b) => a+b, 0) || 1;
+    const pct = Math.round(100 * (fs.done || 0) / totalFiles);
+    $('progress-fill').style.width = pct + '%';
+
+    $('current-user-note').textContent = s.running
+      ? `Currently migrating: ${s.current_user || '...'}`
+      : (s.finished_at ? 'Finished.' : '');
+
+    $('start-btn').disabled = s.running;
+    if (!s.running && $('start-msg').textContent === 'Running...') {
+      $('start-msg').textContent = s.fatal_error ? ('Error: ' + s.fatal_error) : 'Done ✓';
+    }
+  } catch (e) { /* server may be restarting */ }
+}
+setInterval(pollStatus, 2000);
+pollStatus();
+refreshSetupStatus();
+
+// Live log via SSE
+const logEl = $('log');
+function appendLog(line) {
+  const div = document.createElement('div');
+  div.textContent = line;
+  if (line.includes('[ERROR]') || line.includes('error]')) div.className = 'log-error';
+  else if (line.includes('[skip]') || line.includes('WARN')) div.className = 'log-warn';
+  else div.className = 'log-line';
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+fetch('/api/logs').then(r => r.json()).then(d => d.lines.forEach(appendLog));
+
+const evtSource = new EventSource('/api/logs/stream');
+evtSource.onmessage = (e) => {
+  try { appendLog(JSON.parse(e.data)); } catch (_) {}
+};
+</script>
+</body>
+</html>

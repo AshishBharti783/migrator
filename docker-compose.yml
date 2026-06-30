@@ -1,0 +1,25 @@
+version: "3.8"
+services:
+  drive-migrator:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - drive_migrator_data:/app/data
+    restart: unless-stopped
+    labels:
+      # --- Coolify / Traefik basic auth ---
+      # Protects the dashboard with a username/password since the app
+      # itself has no login. Generate the hash with:
+      #   htpasswd -nbB admin 'your-strong-password'
+      # (or: python3 -c "import crypt; print(crypt.crypt('your-strong-password', crypt.mksalt(crypt.METHOD_MD5)))")
+      # Paste the FULL "user:hash" output below. If your password (or the
+      # hash) contains a literal "$", double it to "$$" — required by
+      # Docker Compose's variable-substitution syntax.
+      - "traefik.enable=true"
+      - "traefik.http.middlewares.drive-migrator-auth.basicauth.users=admin:$$1$$mjEZPUD6$$rtGgwdNGu50GA30uiFDYq/"
+      - "traefik.http.routers.drive-migrator.middlewares=drive-migrator-auth"
+
+volumes:
+  drive_migrator_data:
+

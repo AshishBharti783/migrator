@@ -1,0 +1,40 @@
+# config.yaml
+# Copy this to config.yaml and fill in your values.
+
+source:
+  service_account_json: "./credentials/source-sa.json"
+  domain: "oldcompany.com"
+
+target:
+  service_account_json: "./credentials/target-sa.json"
+  domain: "newcompany.com"
+
+# CSV with columns: source_email,target_email
+user_mapping_csv: "./user_mapping.csv"
+
+# Where migration progress is tracked (SQLite). Safe to re-run; already
+# migrated files are skipped automatically.
+state_db: "./migration_state.db"
+
+options:
+  # Copy comments left on files (Docs, Sheets, Slides, and most other types)
+  migrate_comments: true
+
+  # Copy sharing permissions (other internal users/groups get re-added on
+  # the target side using the user_mapping; external/anonymous shares are
+  # logged but skipped by default — see options.include_external_shares)
+  migrate_permissions: true
+  include_external_shares: false
+
+  # Skip files owned by users not present in user_mapping.csv
+  skip_unmapped_users: true
+
+  # Max files to process per run (0 = unlimited). Useful for a small test run.
+  limit: 0
+
+  # Number of parallel worker threads
+  concurrency: 4
+
+  # Shared Drives (Team Drives) to migrate, by source Drive ID.
+  # Leave empty to migrate only My Drive content for mapped users.
+  shared_drive_ids: []

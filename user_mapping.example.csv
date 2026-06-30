@@ -1,0 +1,3 @@
+source_email,target_email
+alice@oldcompany.com,alice@newcompany.com
+bob@oldcompany.com,bob.smith@newcompany.com
